@@ -81,13 +81,15 @@ the job fails when a reference needs a look:
 - DOIs Crossref doesn't know go to the [DataCite API](https://support.datacite.org/docs/api).
 - With `OPENALEX_API_KEY` set, titles Crossref can't match go to OpenAlex.
 - With `EXA_API_KEY` set, the title and authors of references Crossref can't find go to Exa.
-- Nothing else leaves your machine, and nothing is sent to zeqer.
+- Nothing else leaves your machine, and nothing is sent to Zeqer Labs.
 
 ## Limits
 
-- Crossref covers most journal articles, conference papers and books with DOIs, but not every preprint, report or
-  web page. A NOT FOUND on those means "check by hand", not "made up".
+- Crossref and DataCite cover most journal articles, conference papers, books, preprints and datasets with DOIs, but
+  not every report or web page. NOT FOUND and NO TRACE mean "check by hand", not "made up".
 - Title matching is by shared words, so a heavily abbreviated or translated title may not match.
+- In a plain reference list, the authors are read from the start of each line. Unusual layouts can confuse that, so
+  a MISMATCH on the first author is worth a quick look rather than taken on trust. A `.bib` or `.ris` file avoids it.
 
 ## Licence
 

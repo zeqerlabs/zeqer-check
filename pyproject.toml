@@ -4,13 +4,13 @@ build-backend = "hatchling.build"
 
 [project]
 name = "zeqer-check"
-version = "0.1.0"
+version = "0.2.0"
 description = "Check that references exist, match their DOI and aren't retracted."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
 dependencies = ["httpx>=0.27"]
-keywords = ["citations", "references", "doi", "retraction", "bibtex", "bibliography", "crossref"]
+keywords = ["citations", "references", "doi", "retraction", "bibtex", "ris", "bibliography", "crossref", "datacite", "openalex", "exa"]
 classifiers = [
   "Programming Language :: Python :: 3",
   "Environment :: Console",

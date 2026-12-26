@@ -9,9 +9,9 @@ from dataclasses import dataclass, field
 
 import httpx
 
-from . import cache
+from . import __version__, cache
 
-USER_AGENT = "zeqer-check/0.1 (+https://github.com/zeqerlabs/zeqer-check; mailto:hello@zeqerlabs.com)"
+USER_AGENT = f"zeqer-check/{__version__} (+https://github.com/zeqerlabs/zeqer-check; mailto:hello@zeqerlabs.com)"
 CROSSREF = "https://api.crossref.org"
 DATACITE = "https://api.datacite.org"
 OPENALEX = "https://api.openalex.org"
