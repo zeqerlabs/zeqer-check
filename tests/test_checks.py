@@ -8,7 +8,7 @@ import zipfile
 import httpx
 import pytest
 
-from zeqer_check import cli, files, lookup, refs
+from zeqer_check import cache, cli, files, lookup, refs
 
 WORKS = {
     "10.1000/good": {"DOI": "10.1000/good", "title": ["Short sleep and next-day memory in adults"],
@@ -185,7 +185,7 @@ def test_exa_tells_a_preprint_from_a_made_up_reference(http, monkeypatch):
 
 
 def test_the_cli_exit_code_fails_ci_on_problems(tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(lookup, "client", lambda transport=None: httpx.Client(transport=httpx.MockTransport(handler)))
+    monkeypatch.setattr(lookup, "client", lambda transport=None, use_cache=True: httpx.Client(transport=httpx.MockTransport(handler)))
     good = tmp_path / "good.bib"
     good.write_text("@article{a, title={Short sleep and next-day memory in adults}, doi={10.1000/good}}")
     assert cli.main(["refs", str(good)]) == 0
@@ -194,3 +194,22 @@ def test_the_cli_exit_code_fails_ci_on_problems(tmp_path, monkeypatch, capsys):
     bad.write_text("@article{b, title={Vitamin X cures the common cold}, doi={10.1000/retracted}}")
     assert cli.main(["refs", str(bad), "--json"]) == 1
     assert json.loads(capsys.readouterr().out)[0]["status"] == "retracted"
+
+
+def test_answers_are_cached_and_busy_servers_are_retried(tmp_path):
+    calls, waits = [], []
+
+    def flaky(request):
+        calls.append(str(request.url))
+        if len(calls) == 1:
+            return httpx.Response(429, headers={"retry-after": "1"})
+        return handler(request)
+
+    t = cache.Transport(httpx.MockTransport(flaky), tmp_path, sleep=waits.append)
+    with lookup.client(t) as c:
+        assert lookup.by_doi(c, "10.1000/good").title == "Short sleep and next-day memory in adults"
+        assert lookup.by_doi(c, "10.1000/good").year == 2021
+        assert lookup.by_doi(c, "10.1000/missing") is None
+        assert lookup.by_doi(c, "10.1000/missing") is None
+    assert waits == [1.0]
+    assert len(calls) == 3  # one 429, then one real call per DOI; the repeats came from the cache

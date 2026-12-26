@@ -36,9 +36,9 @@ def _short(s: str, n: int = 90) -> str:
     return s if len(s) <= n else s[: n - 3] + "..."
 
 
-def run_refs(path: Path, as_json: bool) -> int:
+def run_refs(path: Path, as_json: bool, use_cache: bool = True) -> int:
     items = refs.parse(files.read(path), path.name)
-    with lookup.client() as http:
+    with lookup.client(use_cache=use_cache) as http:
         results = [refs.check(r, http) for r in items]
     if as_json:
         print(json.dumps([asdict(r) for r in results], indent=2, ensure_ascii=False))
@@ -62,10 +62,11 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("refs", help="check a .bib, .ris, .docx, .md or .txt file")
     p.add_argument("file", type=Path)
     p.add_argument("--json", action="store_true", help="print results as JSON")
+    p.add_argument("--no-cache", action="store_true", help="look everything up again instead of using answers from the last week")
     args = ap.parse_args(argv)
     if not args.file.exists():
         ap.error(f"no such file: {args.file}")
-    return run_refs(args.file, args.json)
+    return run_refs(args.file, args.json, not args.no_cache)
 
 
 if __name__ == "__main__":

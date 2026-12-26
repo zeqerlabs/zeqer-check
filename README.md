@@ -52,6 +52,8 @@ For each reference it checks:
 ## Options
 
 - `--json` prints results as JSON, for scripts and dashboards.
+- Answers are cached for a week in `~/.cache/zeqer-check` (or `ZEQER_CHECK_CACHE`), so a second run is quick.
+  `--no-cache` looks everything up again. Busy servers are retried politely.
 - The exit code is 1 when anything needs a look, so it can fail a CI job.
 - Set `OPENALEX_API_KEY` (free from [OpenAlex](https://openalex.org/settings/api)) to also search OpenAlex by title.
 - Set `EXA_API_KEY` to search Exa for references that Crossref can't find. Without it, they show as NOT FOUND and

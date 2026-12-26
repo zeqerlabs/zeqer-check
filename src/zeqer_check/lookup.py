@@ -9,6 +9,8 @@ from dataclasses import dataclass, field
 
 import httpx
 
+from . import cache
+
 USER_AGENT = "zeqer-check/0.1 (+https://github.com/zeqerlabs/zeqer-check; mailto:hello@zeqerlabs.com)"
 CROSSREF = "https://api.crossref.org"
 DATACITE = "https://api.datacite.org"
@@ -28,7 +30,9 @@ class Work:
     notice: str = ""  # DOI of the retraction or withdrawal notice, when there is one
 
 
-def client(transport: httpx.BaseTransport | None = None) -> httpx.Client:
+def client(transport: httpx.BaseTransport | None = None, use_cache: bool = True) -> httpx.Client:
+    if transport is None:
+        transport = cache.Transport(cache.EnvTransport(), cache.default_dir() if use_cache else None)
     return httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=20, follow_redirects=True, transport=transport)
 
 
