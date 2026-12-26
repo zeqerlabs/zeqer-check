@@ -5,7 +5,7 @@ branding:
   color: gray-dark
 inputs:
   file:
-    description: The .bib file or reference list to check
+    description: The .bib, .ris, .docx, .md or .txt file to check
     required: true
   openalex-api-key:
     description: Optional. Also searches OpenAlex by title.
@@ -23,6 +23,12 @@ runs:
       run: pip install --quiet "${{ github.action_path }}"
     - shell: bash
       env:
+        FILE: ${{ inputs.file }}
         EXA_API_KEY: ${{ inputs.exa-api-key }}
         OPENALEX_API_KEY: ${{ inputs.openalex-api-key }}
-      run: zeqer-check refs "${{ inputs.file }}"
+      run: |
+        set +e
+        zeqer-check refs "$FILE" --markdown > "$RUNNER_TEMP/zeqer-check.md"
+        code=$?
+        cat "$RUNNER_TEMP/zeqer-check.md" | tee -a "$GITHUB_STEP_SUMMARY"
+        exit $code

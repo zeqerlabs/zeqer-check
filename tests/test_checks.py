@@ -194,6 +194,13 @@ def test_the_cli_exit_code_fails_ci_on_problems(tmp_path, monkeypatch, capsys):
     bad.write_text("@article{b, title={Vitamin X cures the common cold}, doi={10.1000/retracted}}")
     assert cli.main(["refs", str(bad), "--json"]) == 1
     assert json.loads(capsys.readouterr().out)[0]["status"] == "retracted"
+    both = tmp_path / "both.bib"
+    both.write_text(good.read_text() + bad.read_text())
+    assert cli.main(["refs", str(both), "--markdown"]) == 1
+    report = capsys.readouterr().out.splitlines()
+    assert report[2] == "2 references, 1 to look at."
+    assert report[6].startswith("| RETRACTED | Vitamin X cures the common cold | Retraction notice: 10.1000/notice")
+    assert report[7].startswith("| OK |")
 
 
 def test_answers_are_cached_and_busy_servers_are_retried(tmp_path):

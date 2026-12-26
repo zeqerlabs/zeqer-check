@@ -52,6 +52,7 @@ For each reference it checks:
 ## Options
 
 - `--json` prints results as JSON, for scripts and dashboards.
+- `--markdown` prints a Markdown table, problems first, for a pull request comment.
 - Answers are cached for a week in `~/.cache/zeqer-check` (or `ZEQER_CHECK_CACHE`), so a second run is quick.
   `--no-cache` looks everything up again. Busy servers are retried politely.
 - The exit code is 1 when anything needs a look, so it can fail a CI job.
@@ -61,7 +62,8 @@ For each reference it checks:
 
 ## In GitHub Actions
 
-Check the references in a paper or thesis repo on every pull request:
+Check the references in a paper or thesis repo on every pull request. The report appears in the job summary, and
+the job fails when a reference needs a look:
 
 ```yaml
 - uses: actions/checkout@v4
@@ -70,7 +72,8 @@ Check the references in a paper or thesis repo on every pull request:
     file: paper.bib
 ```
 
-`exa-api-key: ${{ secrets.EXA_API_KEY }}` turns on the Exa search.
+`exa-api-key: ${{ secrets.EXA_API_KEY }}` turns on the Exa search, and
+`openalex-api-key: ${{ secrets.OPENALEX_API_KEY }}` the OpenAlex one.
 
 ## What it sends where
 
