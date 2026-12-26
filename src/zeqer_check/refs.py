@@ -1,0 +1,132 @@
+"""Reference checks: does each reference exist, does its DOI point to it, and has it been retracted?"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+import httpx
+
+from . import lookup
+from .text import title_similarity
+
+DOI = re.compile(r"\b(10\.\d{4,9}/[^\s\"<>{}]+)", re.IGNORECASE)
+SAME_TITLE = 0.6  # a DOI whose title shares less than this with the reference points somewhere else
+FOUND_TITLE = 0.85  # a title search counts as found only this close
+
+
+@dataclass
+class Reference:
+    raw: str
+    title: str = ""
+    doi: str = ""
+    year: int | None = None
+    authors: str = ""
+
+
+@dataclass
+class Result:
+    ref: Reference
+    status: str  # ok, retracted, wrong_doi, doi_not_found, not_found, no_title, error
+    detail: str = ""
+    work: lookup.Work | None = None
+    suggestions: list[dict] = field(default_factory=list)
+
+    @property
+    def problem(self) -> bool:
+        return self.status not in ("ok", "no_title")
+
+
+def _clean_doi(doi: str) -> str:
+    return doi.rstrip(".,;)]}").lower()
+
+
+def parse_bibtex(text: str) -> list[Reference]:
+    """Entries from a .bib file. Handles the common forms: braces or quotes, nested braces in titles."""
+    refs = []
+    for m in re.finditer(r"@\w+\s*\{", text):
+        start, depth, i = m.end(), 1, m.end()
+        while i < len(text) and depth:
+            depth += {"{": 1, "}": -1}.get(text[i], 0)
+            i += 1
+        body = text[start : i - 1]
+        fields = {}
+        for f in re.finditer(r"(\w+)\s*=\s*", body):
+            j = f.end()
+            if j < len(body) and body[j] == "{":
+                d, k = 1, j + 1
+                while k < len(body) and d:
+                    d += {"{": 1, "}": -1}.get(body[k], 0)
+                    k += 1
+                value = body[j + 1 : k - 1]
+            elif j < len(body) and body[j] == '"':
+                k = body.find('"', j + 1)
+                value = body[j + 1 : k]
+            else:
+                value = re.match(r"[^,\n]*", body[j:]).group(0)
+            fields.setdefault(f.group(1).lower(), re.sub(r"[{}]", "", " ".join(value.split())))
+        year = re.search(r"\d{4}", fields.get("year", ""))
+        refs.append(
+            Reference(
+                raw=body.split(",", 1)[0].strip(),
+                title=fields.get("title", ""),
+                doi=_clean_doi(fields.get("doi", "")),
+                year=int(year.group(0)) if year else None,
+                authors=fields.get("author", "").replace(" and ", "; "),
+            )
+        )
+    return refs
+
+
+def parse_list(text: str) -> list[Reference]:
+    """A plain reference list, one per line (numbered, bulleted or not). The title is read as the longest
+    sentence-like part; the DOI and year are picked out wherever they are."""
+    refs = []
+    for line in text.splitlines():
+        line = re.sub(r"^\s*(\[\d+\]|\d+[.)]|[-*])\s*", "", line).strip()
+        if len(line) < 20:
+            continue
+        doi = DOI.search(line)
+        year = re.search(r"\((\d{4})[a-z]?\)|\b(19|20)\d{2}\b", line)
+        rest = DOI.sub("", re.sub(r"https?://\S+", "", line))
+        parts = [p.strip(" .\"'") for p in re.split(r"(?<=[.?!])\s+|\"", rest) if p.strip(" .\"'")]
+        title = max(parts, key=lambda p: len(p.split())) if parts else ""
+        refs.append(
+            Reference(
+                raw=line,
+                title=title,
+                doi=_clean_doi(doi.group(1)) if doi else "",
+                year=int(re.search(r"\d{4}", year.group(0)).group(0)) if year else None,
+                authors=parts[0] if len(parts) > 1 and parts[0] != title else "",
+            )
+        )
+    return refs
+
+
+def parse(text: str, name: str = "") -> list[Reference]:
+    return parse_bibtex(text) if name.endswith(".bib") or text.lstrip().startswith("@") else parse_list(text)
+
+
+def check(ref: Reference, http: httpx.Client) -> Result:
+    try:
+        if ref.doi:
+            work = lookup.by_doi(http, ref.doi)
+            if work is None:
+                return Result(ref, "doi_not_found", f"Crossref has no record of {ref.doi}")
+            if ref.title and title_similarity(ref.title, work.title) < SAME_TITLE:
+                return Result(ref, "wrong_doi", f"The DOI points to \"{work.title}\"", work)
+            if work.retracted:
+                return Result(ref, "retracted", f"Retraction notice: {work.notice or 'see the DOI page'}", work)
+            return Result(ref, "ok", work.doi, work)
+        if not ref.title:
+            return Result(ref, "no_title", "No title or DOI to look up")
+        matches = lookup.by_title(http, ref.title, ref.authors, ref.year)
+        best = max(matches, key=lambda w: title_similarity(ref.title, w.title), default=None)
+        if best and title_similarity(ref.title, best.title) >= FOUND_TITLE:
+            if best.retracted:
+                return Result(ref, "retracted", f"Retraction notice: {best.notice or 'see the DOI page'}", best)
+            return Result(ref, "ok", f"Found as {best.doi}", best)
+        suggestions = lookup.exa_search(http, f"{ref.title} {ref.authors}".strip())
+        return Result(ref, "not_found", "No paper with this title in Crossref", suggestions=suggestions)
+    except httpx.HTTPError as e:
+        return Result(ref, "error", f"Lookup failed: {e.__class__.__name__}")
