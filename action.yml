@@ -7,6 +7,9 @@ inputs:
   file:
     description: The .bib file or reference list to check
     required: true
+  openalex-api-key:
+    description: Optional. Also searches OpenAlex by title.
+    required: false
   exa-api-key:
     description: Optional. Searches Exa for references Crossref can't find.
     required: false
@@ -21,4 +24,5 @@ runs:
     - shell: bash
       env:
         EXA_API_KEY: ${{ inputs.exa-api-key }}
+        OPENALEX_API_KEY: ${{ inputs.openalex-api-key }}
       run: zeqer-check refs "${{ inputs.file }}"

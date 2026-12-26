@@ -126,9 +126,9 @@ def mismatches(ref: Reference, work: lookup.Work) -> list[str]:
 def check(ref: Reference, http: httpx.Client) -> Result:
     try:
         if ref.doi:
-            work = lookup.by_doi(http, ref.doi)
+            work = lookup.by_doi(http, ref.doi) or lookup.by_doi_datacite(http, ref.doi)
             if work is None:
-                return Result(ref, "doi_not_found", f"Crossref has no record of {ref.doi}")
+                return Result(ref, "doi_not_found", f"Neither Crossref nor DataCite has a record of {ref.doi}")
             if ref.title and title_similarity(ref.title, work.title) < SAME_TITLE:
                 return Result(ref, "wrong_doi", f"The DOI points to \"{work.title}\"", work)
             if work.retracted:
@@ -138,14 +138,14 @@ def check(ref: Reference, http: httpx.Client) -> Result:
             return Result(ref, "ok", work.doi, work)
         if not ref.title:
             return Result(ref, "no_title", "No title or DOI to look up")
-        matches = lookup.by_title(http, ref.title, ref.authors, ref.year)
+        matches = lookup.by_title(http, ref.title, ref.authors, ref.year) + lookup.openalex_by_title(http, ref.title)
         best = max(matches, key=lambda w: title_similarity(ref.title, w.title), default=None)
         if best and title_similarity(ref.title, best.title) >= FOUND_TITLE:
             if best.retracted:
                 return Result(ref, "retracted", f"Retraction notice: {best.notice or 'see the DOI page'}", best)
             if diffs := mismatches(ref, best):
                 return Result(ref, "mismatch", f"Found as {best.doi}, but " + "; ".join(diffs), best)
-            return Result(ref, "ok", f"Found as {best.doi}", best)
+            return Result(ref, "ok", f"Found as {best.doi}" if best.doi else "Found in OpenAlex", best)
         return _search_web(ref, http)
     except httpx.HTTPError as e:
         return Result(ref, "error", f"Lookup failed: {e.__class__.__name__}")

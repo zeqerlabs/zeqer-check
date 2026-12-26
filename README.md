@@ -28,14 +28,16 @@ NO TRACE       Quantum entanglement of citation graphs in medieval monasteries
 **`zeqer-check refs FILE`** reads a `.bib` file or a plain reference list (one reference per line, numbered or not)
 and, for each reference:
 
-- **The DOI exists.** A DOI that Crossref has no record of is usually a typo or made up.
+- **The DOI exists**, in Crossref or, for arXiv, Zenodo and most datasets, DataCite. A DOI neither has a record of
+  is usually a typo or made up.
 - **The DOI points to this paper.** A real DOI attached to the wrong title is a common copy-paste mistake.
 - **The details match.** A real DOI or title with the wrong year or a first author who isn't named is MISMATCH:
   invented references often borrow a real paper and get the rest wrong. A year either way is allowed, for papers
   published online first.
 - **The paper hasn't been retracted or withdrawn**, from the retraction and withdrawal notices Crossref records,
   which include Retraction Watch's data.
-- **A reference without a DOI can be found at all**, by its title in Crossref.
+- **A reference without a DOI can be found at all**, by its title in Crossref and, with a free OpenAlex key, in
+  OpenAlex.
 - **A reference Crossref can't find exists somewhere else.** Preprints, reports and theses are often missing from
   Crossref, while an invented reference is missing everywhere. With an Exa key, zeqer-check searches
   [Exa](https://exa.ai)'s research paper index for the title: a match is ONLINE ONLY (fine, with the link), no match
@@ -45,6 +47,7 @@ and, for each reference:
 
 - `--json` prints results as JSON, for scripts and dashboards.
 - The exit code is 1 when anything needs a look, so it can fail a CI job.
+- Set `OPENALEX_API_KEY` (free from [OpenAlex](https://openalex.org/settings/api)) to also search OpenAlex by title.
 - Set `EXA_API_KEY` to search Exa for references that Crossref can't find. Without it, they show as NOT FOUND and
   nothing is sent to Exa.
 
@@ -64,6 +67,8 @@ Check the references in a paper or thesis repo on every pull request:
 ## What it sends where
 
 - Reference titles, authors, years and DOIs go to the [Crossref API](https://www.crossref.org/documentation/retrieve-metadata/rest-api/).
+- DOIs Crossref doesn't know go to the [DataCite API](https://support.datacite.org/docs/api).
+- With `OPENALEX_API_KEY` set, titles Crossref can't match go to OpenAlex.
 - With `EXA_API_KEY` set, the title and authors of references Crossref can't find go to Exa.
 - Nothing else leaves your machine, and nothing is sent to zeqer.
 

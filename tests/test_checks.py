@@ -34,6 +34,18 @@ def handler(request: httpx.Request) -> httpx.Response:
         q = request.url.params.get("query.bibliographic", "")
         items = SEARCH if "graph" in q.lower() else []
         return httpx.Response(200, json={"message": {"items": items}})
+    if request.url.host == "api.datacite.org":
+        if request.url.path == "/dois/10.48550/arxiv.2101.00001":
+            return httpx.Response(200, json={"data": {"attributes": {
+                "doi": "10.48550/arXiv.2101.00001", "titles": [{"title": "Sparse graphs for citation retrieval"}],
+                "publicationYear": 2021, "creators": [{"familyName": "Novak", "name": "Novak, P."}]}}})
+        return httpx.Response(404)
+    if request.url.host == "api.openalex.org":
+        assert request.url.params["api_key"] == "oa-key"
+        hit = "Reading habits" in request.url.params["search"]
+        return httpx.Response(200, json={"results": [{
+            "doi": None, "display_name": "Reading habits of first-year students", "publication_year": 2023,
+            "authorships": [{"author": {"display_name": "Mira Patel"}}], "is_retracted": False}] if hit else []})
     if request.url.host == "api.exa.ai":
         assert request.headers["x-api-key"] == "test-key"
         body = json.loads(request.content)
@@ -94,6 +106,19 @@ def test_a_title_search_needs_a_close_match(http):
 def test_a_mismatch_says_what_differs(http):
     r = refs.check(refs.Reference("k", "Short sleep and next-day memory in adults", "10.1000/good", 2016, "Smith, J."), http)
     assert r.detail == "the year is 2021, not 2016; the first author is Okafor, who isn't named in the reference"
+
+
+def test_a_doi_crossref_doesnt_register_is_found_in_datacite(http):
+    r = refs.check(refs.Reference("m", "Sparse graphs for citation retrieval", "10.48550/arxiv.2101.00001", 2021, "Novak"), http)
+    assert (r.status, r.work.doi) == ("ok", "10.48550/arxiv.2101.00001")
+
+
+def test_openalex_is_a_second_index_only_with_a_key(http, monkeypatch):
+    ref = refs.Reference("n", "Reading habits of first-year students", year=2023, authors="Patel, M.")
+    monkeypatch.delenv("OPENALEX_API_KEY", raising=False)
+    assert refs.check(ref, http).status == "not_found"
+    monkeypatch.setenv("OPENALEX_API_KEY", "oa-key")
+    assert refs.check(ref, http).status == "ok"
 
 
 def test_without_an_exa_key_nothing_is_sent_to_exa(http, monkeypatch):

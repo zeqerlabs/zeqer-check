@@ -1,4 +1,6 @@
-"""Where references are looked up: Crossref for DOIs and titles, Exa (optional) for anything Crossref can't find."""
+"""Where references are looked up: Crossref for DOIs and titles, DataCite for the DOIs Crossref doesn't register
+(arXiv, Zenodo, many datasets and theses), OpenAlex (optional) as a second index for titles, and Exa (optional) for
+anything none of them have."""
 
 from __future__ import annotations
 
@@ -9,12 +11,14 @@ import httpx
 
 USER_AGENT = "zeqer-check/0.1 (+https://github.com/zeqerlabs/zeqer-check; mailto:hello@zeqerlabs.com)"
 CROSSREF = "https://api.crossref.org"
+DATACITE = "https://api.datacite.org"
+OPENALEX = "https://api.openalex.org"
 EXA = "https://api.exa.ai/search"
 
 
 @dataclass
 class Work:
-    """A paper as Crossref describes it."""
+    """A paper as an index describes it."""
 
     doi: str
     title: str
@@ -61,6 +65,39 @@ def by_title(http: httpx.Client, title: str, authors: str = "", year: int | None
     r = http.get(f"{CROSSREF}/works", params={"query.bibliographic": query, "rows": rows})
     r.raise_for_status()
     return [_work(m) for m in r.json()["message"].get("items", [])]
+
+
+def by_doi_datacite(http: httpx.Client, doi: str) -> Work | None:
+    """The work a DataCite DOI points to, or None when DataCite doesn't know it either."""
+    r = http.get(f"{DATACITE}/dois/{doi}")
+    if r.status_code == 404:
+        return None
+    r.raise_for_status()
+    a = r.json()["data"]["attributes"]
+    title = ((a.get("titles") or [{}])[0]).get("title", "")
+    authors = [c.get("familyName") or c.get("name", "") for c in a.get("creators", [])]
+    year = a.get("publicationYear")
+    return Work(doi=(a.get("doi") or doi).lower(), title=title, year=int(year) if year else None, authors=authors)
+
+
+def openalex_by_title(http: httpx.Client, title: str, rows: int = 5) -> list[Work]:
+    """OpenAlex's closest matches for a title, when OPENALEX_API_KEY is set (a free key); otherwise nothing."""
+    key = os.environ.get("OPENALEX_API_KEY")
+    if not key:
+        return []
+    fields = "doi,display_name,publication_year,authorships,is_retracted"
+    r = http.get(f"{OPENALEX}/works", params={"search": title, "per-page": rows, "select": fields, "api_key": key})
+    r.raise_for_status()
+    return [
+        Work(
+            doi=(w.get("doi") or "").removeprefix("https://doi.org/").lower(),
+            title=w.get("display_name") or "",
+            year=w.get("publication_year"),
+            authors=[a["author"]["display_name"] for a in w.get("authorships", []) if a.get("author")],
+            retracted=bool(w.get("is_retracted")),
+        )
+        for w in r.json().get("results", [])
+    ]
 
 
 def exa_search(http: httpx.Client, query: str, results: int = 5) -> list[dict]:
