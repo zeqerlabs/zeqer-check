@@ -30,6 +30,9 @@ and, for each reference:
 
 - **The DOI exists.** A DOI that Crossref has no record of is usually a typo or made up.
 - **The DOI points to this paper.** A real DOI attached to the wrong title is a common copy-paste mistake.
+- **The details match.** A real DOI or title with the wrong year or a first author who isn't named is MISMATCH:
+  invented references often borrow a real paper and get the rest wrong. A year either way is allowed, for papers
+  published online first.
 - **The paper hasn't been retracted or withdrawn**, from the retraction and withdrawal notices Crossref records,
   which include Retraction Watch's data.
 - **A reference without a DOI can be found at all**, by its title in Crossref.

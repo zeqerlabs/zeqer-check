@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 import httpx
 
 from . import lookup
-from .text import title_similarity
+from .text import fold, title_similarity
 
 DOI = re.compile(r"\b(10\.\d{4,9}/[^\s\"<>{}]+)", re.IGNORECASE)
 SAME_TITLE = 0.6  # a DOI whose title shares less than this with the reference points somewhere else
@@ -28,7 +28,7 @@ class Reference:
 @dataclass
 class Result:
     ref: Reference
-    status: str  # ok, online_only, retracted, wrong_doi, doi_not_found, not_found, no_trace, no_title, error
+    status: str  # ok, online_only, retracted, mismatch, wrong_doi, doi_not_found, not_found, no_trace, no_title, error
     detail: str = ""
     work: lookup.Work | None = None
     suggestions: list[dict] = field(default_factory=list)
@@ -108,6 +108,21 @@ def parse(text: str, name: str = "") -> list[Reference]:
     return parse_bibtex(text) if name.endswith(".bib") or text.lstrip().startswith("@") else parse_list(text)
 
 
+def mismatches(ref: Reference, work: lookup.Work) -> list[str]:
+    """Details that differ between a reference and the paper it found: the year (a year either way is allowed, for
+    online-first papers) and the first author. Invented references often borrow a real title or DOI and get these
+    wrong."""
+    out = []
+    if ref.year and work.year and abs(ref.year - work.year) > 1:
+        out.append(f"the year is {work.year}, not {ref.year}")
+    if ref.authors and work.authors:
+        named = set(re.findall(r"[a-z]+", fold(ref.authors)))
+        first = re.findall(r"[a-z]+", fold(work.authors[0]))
+        if first and not set(first) & named:
+            out.append(f"the first author is {work.authors[0]}, who isn't named in the reference")
+    return out
+
+
 def check(ref: Reference, http: httpx.Client) -> Result:
     try:
         if ref.doi:
@@ -118,6 +133,8 @@ def check(ref: Reference, http: httpx.Client) -> Result:
                 return Result(ref, "wrong_doi", f"The DOI points to \"{work.title}\"", work)
             if work.retracted:
                 return Result(ref, "retracted", f"Retraction notice: {work.notice or 'see the DOI page'}", work)
+            if diffs := mismatches(ref, work):
+                return Result(ref, "mismatch", "; ".join(diffs), work)
             return Result(ref, "ok", work.doi, work)
         if not ref.title:
             return Result(ref, "no_title", "No title or DOI to look up")
@@ -126,6 +143,8 @@ def check(ref: Reference, http: httpx.Client) -> Result:
         if best and title_similarity(ref.title, best.title) >= FOUND_TITLE:
             if best.retracted:
                 return Result(ref, "retracted", f"Retraction notice: {best.notice or 'see the DOI page'}", best)
+            if diffs := mismatches(ref, best):
+                return Result(ref, "mismatch", f"Found as {best.doi}, but " + "; ".join(diffs), best)
             return Result(ref, "ok", f"Found as {best.doi}", best)
         return _search_web(ref, http)
     except httpx.HTTPError as e:

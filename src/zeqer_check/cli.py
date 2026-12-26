@@ -19,6 +19,7 @@ REF_LABEL = {
     "ok": "OK",
     "online_only": "ONLINE ONLY",
     "retracted": "RETRACTED",
+    "mismatch": "MISMATCH",
     "wrong_doi": "WRONG DOI",
     "doi_not_found": "DOI NOT FOUND",
     "not_found": "NOT FOUND",

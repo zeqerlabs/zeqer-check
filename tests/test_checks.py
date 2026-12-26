@@ -75,6 +75,10 @@ def test_a_plain_list_is_parsed():
         (refs.Reference("e", "Graph methods for citation analysis"), "ok"),
         (refs.Reference("f", "Neural scaling laws for citation graphs in low-resource settings"), "not_found"),
         (refs.Reference("g"), "no_title"),
+        (refs.Reference("i", "Short sleep and next-day memory in adults", "10.1000/good", 2021, "Okafor, A."), "ok"),
+        (refs.Reference("j", "Short sleep and next-day memory in adults", "10.1000/good", 2022, "Okafor, A."), "ok"),
+        (refs.Reference("k", "Short sleep and next-day memory in adults", "10.1000/good", 2016, "Okafor, A."), "mismatch"),
+        (refs.Reference("l", "Short sleep and next-day memory in adults", "10.1000/good", 2021, "Smith, J."), "mismatch"),
     ],
 )
 def test_reference_checks(http, ref, status):
@@ -85,6 +89,11 @@ def test_a_title_search_needs_a_close_match(http):
     # "Graph methods for protein analysis" shares most words but isn't the paper; the exact title wins
     r = refs.check(refs.Reference("e", "Graph methods for citation analysis"), http)
     assert r.work.doi == "10.1000/found"
+
+
+def test_a_mismatch_says_what_differs(http):
+    r = refs.check(refs.Reference("k", "Short sleep and next-day memory in adults", "10.1000/good", 2016, "Smith, J."), http)
+    assert r.detail == "the year is 2021, not 2016; the first author is Okafor, who isn't named in the reference"
 
 
 def test_without_an_exa_key_nothing_is_sent_to_exa(http, monkeypatch):
