@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
+import zipfile
 
 import httpx
 import pytest
 
-from zeqer_check import cli, lookup, refs
+from zeqer_check import cli, files, lookup, refs
 
 WORKS = {
     "10.1000/good": {"DOI": "10.1000/good", "title": ["Short sleep and next-day memory in adults"],
@@ -75,6 +76,52 @@ def test_a_plain_list_is_parsed():
     a, b = refs.parse(text, "refs.txt")
     assert a.doi == "10.1000/good" and a.year == 2021 and "Short sleep" in a.title
     assert b.doi == "" and b.year == 2020 and b.title == "Graph methods for citation analysis"
+
+
+def test_ris_records_are_parsed():
+    ris = """TY  - JOUR
+AU  - Okafor, A.
+AU  - Lee, B.
+TI  - Short sleep and next-day memory in adults
+PY  - 2021/05/01
+DO  - https://doi.org/10.1000/GOOD
+ER  -
+TY  - BOOK
+T1  - Graph methods for citation analysis
+Y1  - 2020
+ER  - """
+    a, b = refs.parse(ris, "library.ris")
+    assert (a.title, a.doi, a.year, a.authors) == ("Short sleep and next-day memory in adults", "10.1000/good", 2021, "Okafor, A.; Lee, B.")
+    assert (b.title, b.year, b.doi) == ("Graph methods for citation analysis", 2020, "")
+
+
+THESIS = """# Chapter 5: Discussion
+Okafor (2021) found that short sleep lowers recall.
+
+## References
+1. Okafor, A. (2021). Short sleep and next-day memory in adults. Journal of Sleep. https://doi.org/10.1000/good
+2. Lee, B. 2020. Graph methods for citation analysis. Proceedings.
+
+## Appendix A
+Survey questions, which are not references at all.
+"""
+
+
+def test_only_the_references_section_is_read_from_a_markdown_thesis(tmp_path):
+    p = tmp_path / "thesis.md"
+    p.write_text(THESIS)
+    got = refs.parse(files.read(p), p.name)
+    assert [r.title for r in got] == ["Short sleep and next-day memory in adults", "Graph methods for citation analysis"]
+
+
+def test_a_word_document_is_read_without_extra_packages(tmp_path):
+    paras = "".join(f"<w:p><w:r><w:t>{line}</w:t></w:r></w:p>" for line in THESIS.replace("#", "").splitlines())
+    p = tmp_path / "thesis.docx"
+    with zipfile.ZipFile(p, "w") as z:
+        z.writestr("word/document.xml", '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                   f"<w:body>{paras}</w:body></w:document>")
+    got = refs.parse(files.read(p), p.name)
+    assert [r.doi for r in got] == ["10.1000/good", ""]
 
 
 @pytest.mark.parametrize(

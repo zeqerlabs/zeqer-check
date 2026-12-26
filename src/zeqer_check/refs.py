@@ -104,7 +104,32 @@ def parse_list(text: str) -> list[Reference]:
     return refs
 
 
+def parse_ris(text: str) -> list[Reference]:
+    """Records from a .ris file, as Zotero, Mendeley, EndNote and most databases export them."""
+    refs = []
+    for record in re.split(r"(?m)^ER\s+-.*$", text):
+        tags: dict[str, list[str]] = {}
+        for m in re.finditer(r"(?m)^([A-Z][A-Z0-9])\s+-\s?(.*)$", record):
+            tags.setdefault(m.group(1), []).append(m.group(2).strip())
+        title = (tags.get("TI") or tags.get("T1") or [""])[0]
+        if not title and "DO" not in tags:
+            continue
+        year = re.search(r"\d{4}", (tags.get("PY") or tags.get("Y1") or [""])[0])
+        refs.append(
+            Reference(
+                raw=title or tags["DO"][0],
+                title=title,
+                doi=_clean_doi(DOI.search(tags["DO"][0]).group(1)) if "DO" in tags and DOI.search(tags["DO"][0]) else "",
+                year=int(year.group(0)) if year else None,
+                authors="; ".join(tags.get("AU") or tags.get("A1") or []),
+            )
+        )
+    return refs
+
+
 def parse(text: str, name: str = "") -> list[Reference]:
+    if name.endswith(".ris") or re.match(r"\s*TY\s+-", text):
+        return parse_ris(text)
     return parse_bibtex(text) if name.endswith(".bib") or text.lstrip().startswith("@") else parse_list(text)
 
 

@@ -25,8 +25,14 @@ NO TRACE       Quantum entanglement of citation graphs in medieval monasteries
 
 ## What it checks
 
-**`zeqer-check refs FILE`** reads a `.bib` file or a plain reference list (one reference per line, numbered or not)
-and, for each reference:
+**`zeqer-check refs FILE`** reads:
+
+- a `.bib` file, or a `.ris` export from Zotero, Mendeley or EndNote;
+- a Word document (`.docx`), Markdown or plain text, where it reads only the References section (or Bibliography,
+  Works cited), so you can point it at a whole thesis;
+- a plain reference list, one reference per line, numbered or not.
+
+For each reference it checks:
 
 - **The DOI exists**, in Crossref or, for arXiv, Zenodo and most datasets, DataCite. A DOI neither has a record of
   is usually a typo or made up.

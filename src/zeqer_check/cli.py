@@ -2,6 +2,8 @@
 
     zeqer-check refs paper.bib            references exist, match their DOI, aren't retracted
     zeqer-check refs references.txt       the same for a plain reference list
+    zeqer-check refs thesis.docx          the References section of a Word document (or .md, .txt)
+    zeqer-check refs library.ris          an export from Zotero, Mendeley or EndNote
 
 Exit code 1 when anything needs a look, so it can fail a CI job."""
 
@@ -13,7 +15,7 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
-from . import __version__, lookup, refs
+from . import __version__, files, lookup, refs
 
 REF_LABEL = {
     "ok": "OK",
@@ -35,7 +37,7 @@ def _short(s: str, n: int = 90) -> str:
 
 
 def run_refs(path: Path, as_json: bool) -> int:
-    items = refs.parse(path.read_text(encoding="utf-8", errors="replace"), path.name)
+    items = refs.parse(files.read(path), path.name)
     with lookup.client() as http:
         results = [refs.check(r, http) for r in items]
     if as_json:
@@ -57,7 +59,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="zeqer-check", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--version", action="version", version=f"zeqer-check {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("refs", help="check a .bib file or a reference list")
+    p = sub.add_parser("refs", help="check a .bib, .ris, .docx, .md or .txt file")
     p.add_argument("file", type=Path)
     p.add_argument("--json", action="store_true", help="print results as JSON")
     args = ap.parse_args(argv)
