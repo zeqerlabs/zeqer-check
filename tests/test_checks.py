@@ -20,6 +20,8 @@ WORKS = {
 }
 SEARCH = [{"DOI": "10.1000/found", "title": ["Graph methods for citation analysis"]},
           {"DOI": "10.1000/near", "title": ["Graph methods for protein analysis"]}]
+NAMESAKE = [{"DOI": "10.1000/chapter", "title": ["Generative adversarial nets"], "issued": {"date-parts": [[2023]]},
+             "author": [{"family": "Castro"}]}]
 EXA = {
     "Neural": [{"title": "Neural scaling laws for citation graphs in low-resource settings", "url": "https://arxiv.org/abs/x",
                 "publishedDate": "2025-03-01T00:00:00.000Z"}],
@@ -33,7 +35,7 @@ def handler(request: httpx.Request) -> httpx.Response:
             doi = request.url.path[len("/works/"):]
             return httpx.Response(200, json={"message": WORKS[doi]}) if doi in WORKS else httpx.Response(404)
         q = request.url.params.get("query.bibliographic", "")
-        items = SEARCH if "graph" in q.lower() else []
+        items = SEARCH if "graph" in q.lower() else NAMESAKE if "adversarial" in q.lower() else []
         return httpx.Response(200, json={"message": {"items": items}})
     if request.url.host == "api.datacite.org":
         if request.url.path == "/dois/10.48550/arxiv.2101.00001":
@@ -142,6 +144,33 @@ def test_a_word_document_is_read_without_extra_packages(tmp_path):
 )
 def test_reference_checks(http, ref, status):
     assert refs.check(ref, http).status == status
+
+
+def test_a_paper_with_the_same_title_but_another_year_and_author_isnt_a_match(http, monkeypatch):
+    monkeypatch.delenv("EXA_API_KEY", raising=False)
+    r = refs.check(refs.Reference("o", "Generative adversarial nets", year=2014, authors="Goodfellow, I."), http)
+    assert r.status == "not_found"
+    assert "10.1000/chapter, is from 2023 by Castro, so it isn't this one" in r.detail
+
+
+@pytest.mark.parametrize(
+    "line,title,authors,year",
+    [
+        ("LeCun, Y., Bengio, Y. and Hinton, G. (2015). Deep learning. Nature, 521, 436-444.",
+         "Deep learning", "LeCun, Y., Bengio, Y. and Hinton, G", 2015),
+        ("He, K., Zhang, X., Ren, S. and Sun, J. (2016) Deep residual learning for image recognition. CVPR.",
+         "Deep residual learning for image recognition", "He, K., Zhang, X., Ren, S. and Sun, J", 2016),
+        ("Smith, J. 2019. 'Why do students cite?', Journal of Writing, 4(2), pp. 1-9.",
+         "Why do students cite?", "Smith, J", 2019),
+        ('A. Okafor and B. Lee, "Short sleep and next-day memory in adults," J. Sleep, vol. 3, 2021.',
+         "Short sleep and next-day memory in adults", "A", 2021),
+    ],
+)
+def test_harvard_apa_and_ieee_lines(line, title, authors, year):
+    (r,) = refs.parse_list(line)
+    assert (r.title, r.year) == (title, year)
+    if authors != "A":
+        assert r.authors == authors
 
 
 def test_a_title_search_needs_a_close_match(http):

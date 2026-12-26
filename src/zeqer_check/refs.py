@@ -14,6 +14,8 @@ from .text import fold, title_similarity
 DOI = re.compile(r"\b(10\.\d{4,9}/[^\s\"<>{}]+)", re.IGNORECASE)
 SAME_TITLE = 0.6  # a DOI whose title shares less than this with the reference points somewhere else
 FOUND_TITLE = 0.85  # a title search counts as found only this close
+HARVARD = re.compile(r"[,.]?\s*(?:\(\s*(?:19|20)\d{2}[a-z]?\s*\)[.,:]?|\b(?:19|20)\d{2}[a-z]?[.,])\s+")
+HARVARD_TITLE = re.compile(r"[\"'\u2018\u201c]?(.+?)(?:[.?!][\"'\u2019\u201d]?(?:\s|$)|[\"'\u2019\u201d],)")
 
 
 @dataclass
@@ -90,15 +92,20 @@ def parse_list(text: str) -> list[Reference]:
         doi = DOI.search(line)
         year = re.search(r"\((\d{4})[a-z]?\)|\b(19|20)\d{2}\b", line)
         rest = DOI.sub("", re.sub(r"https?://\S+", "", line))
-        parts = [p.strip(" .\"'") for p in re.split(r"(?<=[.?!])\s+|\"", rest) if p.strip(" .\"'")]
+        parts = [p.strip(" .,\"'") for p in re.split(r"(?<=[.?!])\s+|\"", rest) if p.strip(" .,\"'")]
         title = max(parts, key=lambda p: len(p.split())) if parts else ""
+        authors = parts[0] if len(parts) > 1 and parts[0] != title else ""
+        # Harvard and APA: authors, then the year, then the title up to the next full stop
+        harvard = HARVARD.search(rest)
+        if harvard and (t := HARVARD_TITLE.match(rest[harvard.end() :])) and len(t.group(1).split()) >= 2:
+            title, authors = t.group(1).strip(" \"'"), rest[: harvard.start()].strip(" .,(")
         refs.append(
             Reference(
                 raw=line,
                 title=title,
                 doi=_clean_doi(doi.group(1)) if doi else "",
                 year=int(re.search(r"\d{4}", year.group(0)).group(0)) if year else None,
-                authors=parts[0] if len(parts) > 1 and parts[0] != title else "",
+                authors=authors,
             )
         )
     return refs
@@ -164,14 +171,19 @@ def check(ref: Reference, http: httpx.Client) -> Result:
         if not ref.title:
             return Result(ref, "no_title", "No title or DOI to look up")
         matches = lookup.by_title(http, ref.title, ref.authors, ref.year) + lookup.openalex_by_title(http, ref.title)
-        best = max(matches, key=lambda w: title_similarity(ref.title, w.title), default=None)
-        if best and title_similarity(ref.title, best.title) >= FOUND_TITLE:
+        same = [w for w in matches if title_similarity(ref.title, w.title) >= FOUND_TITLE]
+        # Short titles are shared by many papers, so a title match only counts when the year and first author agree
+        best = next((w for w in same if not mismatches(ref, w)), None)
+        if best:
             if best.retracted:
                 return Result(ref, "retracted", f"Retraction notice: {best.notice or 'see the DOI page'}", best)
-            if diffs := mismatches(ref, best):
-                return Result(ref, "mismatch", f"Found as {best.doi}, but " + "; ".join(diffs), best)
             return Result(ref, "ok", f"Found as {best.doi}" if best.doi else "Found in OpenAlex", best)
-        return _search_web(ref, http)
+        result = _search_web(ref, http)
+        if same and result.status != "online_only":
+            other = same[0]
+            by = f" by {other.authors[0]}" if other.authors else ""
+            result.detail += f" (A paper with the same title, {other.doi}, is from {other.year or 'another year'}{by}, so it isn't this one.)"
+        return result
     except httpx.HTTPError as e:
         return Result(ref, "error", f"Lookup failed: {e.__class__.__name__}")
 
