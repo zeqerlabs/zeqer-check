@@ -1,0 +1,66 @@
+"""zeqer-check: check references from the command line.
+
+    zeqer-check refs paper.bib            references exist, match their DOI, aren't retracted
+    zeqer-check refs references.txt       the same for a plain reference list
+
+Exit code 1 when anything needs a look, so it can fail a CI job."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from dataclasses import asdict
+from pathlib import Path
+
+from . import __version__, lookup, refs
+
+REF_LABEL = {
+    "ok": "OK",
+    "retracted": "RETRACTED",
+    "wrong_doi": "WRONG DOI",
+    "doi_not_found": "DOI NOT FOUND",
+    "not_found": "NOT FOUND",
+    "no_title": "SKIPPED",
+    "error": "ERROR",
+}
+
+
+def _short(s: str, n: int = 90) -> str:
+    s = " ".join(s.split())
+    return s if len(s) <= n else s[: n - 3] + "..."
+
+
+def run_refs(path: Path, as_json: bool) -> int:
+    items = refs.parse(path.read_text(encoding="utf-8", errors="replace"), path.name)
+    with lookup.client() as http:
+        results = [refs.check(r, http) for r in items]
+    if as_json:
+        print(json.dumps([asdict(r) for r in results], indent=2, ensure_ascii=False))
+    else:
+        for r in results:
+            print(f"{REF_LABEL[r.status]:<14} {_short(r.ref.title or r.ref.raw)}")
+            if r.status != "ok" and r.detail:
+                print(f"{'':<14} {r.detail}")
+            for s in r.suggestions:
+                print(f"{'':<14} Possible match: {s['title']} {s['url']}")
+        bad = sum(r.problem for r in results)
+        print(f"\n{len(results)} references, {bad} to look at.")
+    return 1 if any(r.problem for r in results) else 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="zeqer-check", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--version", action="version", version=f"zeqer-check {__version__}")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("refs", help="check a .bib file or a reference list")
+    p.add_argument("file", type=Path)
+    p.add_argument("--json", action="store_true", help="print results as JSON")
+    args = ap.parse_args(argv)
+    if not args.file.exists():
+        ap.error(f"no such file: {args.file}")
+    return run_refs(args.file, args.json)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
