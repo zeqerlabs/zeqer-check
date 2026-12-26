@@ -19,6 +19,11 @@ WORKS = {
 }
 SEARCH = [{"DOI": "10.1000/found", "title": ["Graph methods for citation analysis"]},
           {"DOI": "10.1000/near", "title": ["Graph methods for protein analysis"]}]
+EXA = {
+    "Neural": [{"title": "Neural scaling laws for citation graphs in low-resource settings", "url": "https://arxiv.org/abs/x",
+                "publishedDate": "2025-03-01T00:00:00.000Z"}],
+    "Quantum": [{"title": "Quantum effects in citation graphs", "url": "https://example.org/q"}],
+}
 
 
 def handler(request: httpx.Request) -> httpx.Response:
@@ -31,7 +36,9 @@ def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"message": {"items": items}})
     if request.url.host == "api.exa.ai":
         assert request.headers["x-api-key"] == "test-key"
-        return httpx.Response(200, json={"results": [{"title": "A preprint", "url": "https://example.org/pre"}]})
+        body = json.loads(request.content)
+        assert body["category"] == "research paper"
+        return httpx.Response(200, json={"results": EXA.get(body["query"].split(" ")[0], [])})
     return httpx.Response(404)
 
 
@@ -80,12 +87,20 @@ def test_a_title_search_needs_a_close_match(http):
     assert r.work.doi == "10.1000/found"
 
 
-def test_exa_is_only_asked_with_a_key(http, monkeypatch):
-    ref = refs.Reference("f", "Neural scaling laws for citation graphs in low-resource settings")
+def test_without_an_exa_key_nothing_is_sent_to_exa(http, monkeypatch):
     monkeypatch.delenv("EXA_API_KEY", raising=False)
-    assert refs.check(ref, http).suggestions == []
+    r = refs.check(refs.Reference("f", "Neural scaling laws for citation graphs in low-resource settings"), http)
+    assert (r.status, r.suggestions) == ("not_found", [])
+
+
+def test_exa_tells_a_preprint_from_a_made_up_reference(http, monkeypatch):
     monkeypatch.setenv("EXA_API_KEY", "test-key")
-    assert refs.check(ref, http).suggestions == [{"title": "A preprint", "url": "https://example.org/pre"}]
+    preprint = refs.check(refs.Reference("f", "Neural scaling laws for citation graphs in low-resource settings"), http)
+    assert preprint.status == "online_only" and not preprint.problem
+    assert preprint.suggestions[0] == {"title": "Neural scaling laws for citation graphs in low-resource settings",
+                                       "url": "https://arxiv.org/abs/x", "date": "2025-03-01"}
+    invented = refs.check(refs.Reference("h", "Quantum entanglement of citation graphs in medieval monasteries"), http)
+    assert invented.status == "no_trace" and invented.problem
 
 
 def test_the_cli_exit_code_fails_ci_on_problems(tmp_path, monkeypatch, capsys):

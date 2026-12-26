@@ -17,10 +17,12 @@ from . import __version__, lookup, refs
 
 REF_LABEL = {
     "ok": "OK",
+    "online_only": "ONLINE ONLY",
     "retracted": "RETRACTED",
     "wrong_doi": "WRONG DOI",
     "doi_not_found": "DOI NOT FOUND",
     "not_found": "NOT FOUND",
+    "no_trace": "NO TRACE",
     "no_title": "SKIPPED",
     "error": "ERROR",
 }
@@ -40,10 +42,11 @@ def run_refs(path: Path, as_json: bool) -> int:
     else:
         for r in results:
             print(f"{REF_LABEL[r.status]:<14} {_short(r.ref.title or r.ref.raw)}")
-            if r.status != "ok" and r.detail:
+            if r.status not in ("ok", "online_only") and r.detail:
                 print(f"{'':<14} {r.detail}")
             for s in r.suggestions:
-                print(f"{'':<14} Possible match: {s['title']} {s['url']}")
+                label = "Found at" if r.status == "online_only" else "Closest:"
+                print(f"{'':<14} {label} {s['title']} {s['url']}")
         bad = sum(r.problem for r in results)
         print(f"\n{len(results)} references, {bad} to look at.")
     return 1 if any(r.problem for r in results) else 0

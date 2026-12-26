@@ -15,10 +15,12 @@ RETRACTED      Vitamin X cures the common cold: a randomised trial
                Retraction notice: 10.1234/example.retraction
 WRONG DOI      Graph methods for citation analysis
                The DOI points to "Protein folding in yeast"
-NOT FOUND      Neural scaling laws for citation graphs in low-resource settings
-               No paper with this title in Crossref
+ONLINE ONLY    Neural scaling laws for citation graphs in low-resource settings
+               Found at https://arxiv.org/abs/2503.00000
+NO TRACE       Quantum entanglement of citation graphs in medieval monasteries
+               No paper with this title in Crossref or on the web. It may be made up: check it by hand.
 
-4 references, 3 to look at.
+5 references, 3 to look at.
 ```
 
 ## What it checks
@@ -30,15 +32,18 @@ and, for each reference:
 - **The DOI points to this paper.** A real DOI attached to the wrong title is a common copy-paste mistake.
 - **The paper hasn't been retracted or withdrawn**, from the retraction and withdrawal notices Crossref records,
   which include Retraction Watch's data.
-- **A reference without a DOI can be found at all**, by its title in Crossref. A reference that can't be found
-  anywhere is worth checking by hand: AI tools invent plausible ones.
+- **A reference without a DOI can be found at all**, by its title in Crossref.
+- **A reference Crossref can't find exists somewhere else.** Preprints, reports and theses are often missing from
+  Crossref, while an invented reference is missing everywhere. With an Exa key, zeqer-check searches
+  [Exa](https://exa.ai)'s research paper index for the title: a match is ONLINE ONLY (fine, with the link), no match
+  is NO TRACE (check it by hand). AI writing tools invent plausible references, and this is how to catch them.
 
 ## Options
 
 - `--json` prints results as JSON, for scripts and dashboards.
 - The exit code is 1 when anything needs a look, so it can fail a CI job.
-- Set `EXA_API_KEY` to have references that Crossref can't find searched on [Exa](https://exa.ai), with possible
-  matches listed. Without it, nothing is sent to Exa.
+- Set `EXA_API_KEY` to search Exa for references that Crossref can't find. Without it, they show as NOT FOUND and
+  nothing is sent to Exa.
 
 ## In GitHub Actions
 

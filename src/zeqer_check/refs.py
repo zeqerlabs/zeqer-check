@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass, field
 
@@ -27,14 +28,14 @@ class Reference:
 @dataclass
 class Result:
     ref: Reference
-    status: str  # ok, retracted, wrong_doi, doi_not_found, not_found, no_title, error
+    status: str  # ok, online_only, retracted, wrong_doi, doi_not_found, not_found, no_trace, no_title, error
     detail: str = ""
     work: lookup.Work | None = None
     suggestions: list[dict] = field(default_factory=list)
 
     @property
     def problem(self) -> bool:
-        return self.status not in ("ok", "no_title")
+        return self.status not in ("ok", "online_only", "no_title")
 
 
 def _clean_doi(doi: str) -> str:
@@ -126,7 +127,20 @@ def check(ref: Reference, http: httpx.Client) -> Result:
             if best.retracted:
                 return Result(ref, "retracted", f"Retraction notice: {best.notice or 'see the DOI page'}", best)
             return Result(ref, "ok", f"Found as {best.doi}", best)
-        suggestions = lookup.exa_search(http, f"{ref.title} {ref.authors}".strip())
-        return Result(ref, "not_found", "No paper with this title in Crossref", suggestions=suggestions)
+        return _search_web(ref, http)
     except httpx.HTTPError as e:
         return Result(ref, "error", f"Lookup failed: {e.__class__.__name__}")
+
+
+def _search_web(ref: Reference, http: httpx.Client) -> Result:
+    """A reference Crossref can't find: preprints, reports and theses often aren't there, but an invented reference
+    isn't anywhere. With an Exa key, look for it in Exa's research paper index and tell the two apart."""
+    pages = lookup.exa_search(http, f"{ref.title} {ref.authors}".strip())
+    if not os.environ.get("EXA_API_KEY"):
+        return Result(ref, "not_found", "No paper with this title in Crossref")
+    same = [p for p in pages if title_similarity(ref.title, p["title"]) >= FOUND_TITLE]
+    if same:
+        return Result(ref, "online_only", f"Not in Crossref, but found online: {same[0]['url']}", suggestions=same[:1])
+    near = [p for p in pages if title_similarity(ref.title, p["title"]) >= SAME_TITLE]
+    detail = "No paper with this title in Crossref or on the web. It may be made up: check it by hand."
+    return Result(ref, "no_trace", detail, suggestions=near[:3])

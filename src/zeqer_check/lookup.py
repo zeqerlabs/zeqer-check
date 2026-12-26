@@ -63,11 +63,16 @@ def by_title(http: httpx.Client, title: str, authors: str = "", year: int | None
     return [_work(m) for m in r.json()["message"].get("items", [])]
 
 
-def exa_search(http: httpx.Client, query: str, results: int = 3) -> list[dict]:
-    """Pages Exa finds for a reference Crossref couldn't, when EXA_API_KEY is set; otherwise nothing."""
+def exa_search(http: httpx.Client, query: str, results: int = 5) -> list[dict]:
+    """Papers Exa finds for a reference Crossref couldn't, searched in Exa's research paper index, when EXA_API_KEY
+    is set; otherwise nothing."""
     key = os.environ.get("EXA_API_KEY")
     if not key:
         return []
-    r = http.post(EXA, json={"query": query, "numResults": results}, headers={"x-api-key": key})
+    body = {"query": query, "type": "auto", "category": "research paper", "numResults": results}
+    r = http.post(EXA, json=body, headers={"x-api-key": key})
     r.raise_for_status()
-    return [{"title": x.get("title", ""), "url": x.get("url", "")} for x in r.json().get("results", [])]
+    return [
+        {"title": x.get("title") or "", "url": x.get("url", ""), "date": (x.get("publishedDate") or "")[:10]}
+        for x in r.json().get("results", [])
+    ]
